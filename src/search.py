@@ -1,3 +1,8 @@
+import os
+from langchain_openai import OpenAIEmbeddings
+from langchain_postgres import PGVector
+from langchain_openai import ChatOpenAI
+
 PROMPT_TEMPLATE = """
 CONTEXTO:
 {contexto}
@@ -26,4 +31,22 @@ RESPONDA A "PERGUNTA DO USUÁRIO"
 """
 
 def search_prompt(question=None):
-    pass
+  if not question:
+      return None
+
+  embeddings = OpenAIEmbeddings(model=os.getenv("OPENAI_EMBEDDING_MODEL","text-embedding-3-small"))
+
+  store = PGVector(
+      embeddings=embeddings,
+      collection_name=os.getenv("PGVECTOR_COLLECTION") or "",
+      connection=os.getenv("PGVECTOR_URL"),
+      use_jsonb=True,
+  )
+
+  results = store.similarity_search_with_score(question, k=10)
+  context = "\n\n".join([doc.page_content for doc, _ in results])
+  prompt = PROMPT_TEMPLATE.format(contexto=context, pergunta=question)
+  model = ChatOpenAI(model="gpt-5-nano", temperature=0.5)
+  result = model.invoke(prompt)
+
+  return result.content
